@@ -10,7 +10,7 @@
   "lang": "en",
   "dir": "ltr",
   "categories": ["utilities"],
-  "description": "PocketTile - Famidash Web Editor",
+  "description": "PocketTile - Pocket Dash level editor",
   "icons": [
     {
       "src": "icon/cube.png",
