@@ -1,15 +1,16 @@
 {
-  "name": "FamiTile",
-  "short_name": "FamiTile",
+  "name": "PocketTile",
+  "short_name": "PocketTile",
   "theme_color": "#77d82e",
   "background_color": "#3388ff",
   "orientation": "landscape",
   "display": "fullscreen",
-  "scope": "/",
+  "scope": "./",
+  "start_url": "./index.html",
   "lang": "en",
   "dir": "ltr",
   "categories": ["utilities"],
-  "description": "FamiTile - Famidash Web Editor",
+  "description": "PocketTile - Famidash Web Editor",
   "icons": [
     {
       "src": "icon/cube.png",

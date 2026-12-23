@@ -1,13 +1,13 @@
 <!DOCTYPE html><html lang="en"><head>
-    <meta charset="UTF-8"><title>FamiTile</title>
+    <meta charset="UTF-8"><title>PocketTile</title>
     <link rel="icon" type="image/png" href="icon/cube.png">
     <link rel="apple-touch-icon" type="image/png" href="icon/cube.png">
     <link rel="stylesheet" href="style.css">
     <link rel="manifest" href="manifest.json">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="application-name" content="FamiTile">
-    <meta name="apple-mobile-web-app-title" content="FamiTile">
+    <meta name="application-name" content="PocketTile">
+    <meta name="apple-mobile-web-app-title" content="PocketTile">
     <meta name="theme-color" content="#77d82e">
     <meta name="msapplication-navbutton-color" content="#77d82e">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,20 +15,18 @@
 </head>
 <body>
     <canvas id="canvas"></canvas>
-    <canvas hidden id="parallaxCanvas" width=144 height=72></canvas>
-    <canvas hidden id="groundCanvas" width=64 height=128></canvas>
-    <canvas hidden id="tilesetCanvas" width=256 height=256></canvas>
+    <canvas hidden id="parallaxCanvas" width=64 height=48></canvas>
+    <canvas hidden id="groundCanvas" width=64 height=16></canvas>
     <canvas hidden id="attemptCanvas" width=119 height=8></canvas>
-    <canvas hidden id="gameCanvas" width=256 height=240></canvas>
+    <canvas hidden id="gameCanvas" width=160 height=144></canvas>
     <canvas hidden id="imageCanvas"></canvas>
-    <canvas hidden id="webglCanvas"></canvas>
     <canvas hidden id="gmdCanvas"></canvas>
     <img id="undo" class="roundButtonImg" src="ui/undo.png" style="left: 21px; top: 21px">
     <img id="redo" class="roundButtonImg" src="ui/redo.png" style="left: 141px; top: 21px">
     <img id="btn-1" class="roundButtonImg" src="ui/trash.png" style="left: 261px; top: 21px">
     <div id="saveContainer">
-        <button id="exportFdlvl" class="smallButton grayButton saveButton" style="left: 0px; top: 7px; width: 140px">Save FDLVL</button>
-        <button id="loadFdlvl" class="smallButton grayButton saveButton" style="left: 0px; top: 47px; width: 140px">Load FDLVL</button>
+        <button id="gameLevels" class="smallButton grayButton saveButton" style="left: 0px; top: 7px; width: 140px">Game Levels</button>
+        <button id="newLevel" class="smallButton grayButton saveButton" style="left: 0px; top: 47px; width: 140px">New Level</button>
         <button id="exportRom" class="smallButton grayButton saveButton" style="left: 150px; top: 7px; width: 140px">Export ROM</button>
         <button id="exportImage" class="smallButton grayButton saveButton" style="left: 150px; top: 47px; width: 140px">Export PNG</button>
         <button id="save" class="smallButton grayButton saveButton" style="left: 300px; top: 7px">Save TMX</button>
@@ -52,21 +50,22 @@
             <button id="lineTool" class="toolButton">LINE<br>➖</button>
             <button id="rectTool" class="toolButton">RECT<br>🔲</button>
             <button id="fillTool" class="toolButton">FILL<br>🪣</button>
-            <button id="slopeTool" class="toolButton">SLOPE<br>⊿</button>
             <button id="moveTool" class="toolButton">MOVE<br>👆</button>
             <button id="structureTool" class="toolButton" style="width: 150px">
                 STRUCTURE<br>
                 <select id="structureType" class="grayButton">
-                    <option value=32>A</option>
-                    <option value=64>B</option>
-                    <option value=96>C</option>
+                    <option value="A">Grid</option>
+                    <option value="B">Brick</option>
+                    <option value="C">Pyramid</option>
+                    <option value="D">Black</option>
+                    <option value="E">Outline</option>
                 </select>
             </button><br><br>
             <div class="toolButton" style="transition: none; transform: none; width: 150px; height: 80px; text-align: center">
-                <p id="widthText" style="margin: 0px; margin-top: 7px;">Width: 128</p>
-                <input id="widthInput" type="range" value=128 min=128 max=2048>
-                <p id="heightText" style="margin: 0px; margin-top: 7px;">Height: 32</p>
-                <input id="heightInput" type="range" value=32 min=16 max=57>
+                <p id="widthText" style="margin: 0px; margin-top: 7px;">Width: 256</p>
+                <input id="widthInput" type="range" value=256 min=128 max=2048>
+                <p id="heightText" style="margin: 0px; margin-top: 7px;">Height: 27</p>
+                <input id="heightInput" type="range" value=27 min=16 max=57>
             </div>
             <div class="toolButton" style="transition: none; transform: none; width: 130px; height: 80px; text-align: center">
                 <p style="margin: 7px">Offset Map</p>
@@ -99,80 +98,53 @@
             <button class="smallButton grayButton" onclick="rotate(1)">↻</button>
             <button class="smallButton grayButton" onclick="rotate(-1)">↺</button><br>
             <button class="smallButton grayButton" onclick="flip(-1)">↔︎</button>
-            <button class="smallButton grayButton" onclick="flip(1)">↕︎</button>
+            <button class="smallButton grayButton" onclick="flip(1)">↕︎</button><br>
+            <button id="halfX" class="smallButton grayButton" title="Half a block to the right">½→</button>
+            <button id="halfY" class="smallButton grayButton" title="Half a block down">½↓</button>
+            <select id="layerSelect" class="grayButton" title="The layer you build on: later ones are in front"></select>
         </div>
         <button id="swipeButton" class="rectButton" style="right: 30px; top: 140px; width: 90px; height: 80px; font-size: 18px" hidden>SWIPE</button>
     </div>
     <div id="levelSettings" class="menuPopup">
         <h1>Level Settings</h1>
         <table class="settingsTable"><tr><td>
-            <h2>Speed:</h2>
-            <img id="setSpeed5" src="sprites/109_0.png" style="height: 50px">
-            <img id="setSpeed1" src="sprites/20_0.png" style="height: 50px">
-            <img id="setSpeed0" src="sprites/21_0.png" style="height: 60px; opacity: 1">
-            <img id="setSpeed2" src="sprites/22_0.png" style="height: 50px">
-            <img id="setSpeed3" src="sprites/32_0.png" style="height: 50px">
-            <img id="setSpeed4" src="sprites/33_0.png" style="height: 50px">
-            <h2>Gamemode:</h2>
-            <img id="setGamemode0" src="icon/cube.png" style="height: 40px; margin: 0px; opacity: 1">
-            <img id="setGamemode1" src="icon/ship.png" style="height: 30px; margin: 0px">
-            <img id="setGamemode2" src="icon/ball_0.png" style="height: 30px; margin: 0px">
-            <img id="setGamemode3" src="icon/ufo.png" style="height: 30px; margin: 0px">
-            <img id="setGamemode6" src="icon/wave.png" style="height: 30px; margin: 0px">
-            <img id="setGamemode4" src="icon/robot.png" style="height: 30px; margin: 0px">
-            <img id="setGamemode5" src="icon/spider.png" style="height: 30px; margin: 0px">
-            <img id="setGamemode7" src="icon/swing.png" style="height: 30px; margin: 0px">
-            <h2 style="display: flex; align-items: center; justify-content: center;">Platformer Mode:
-            <input id="setPlatformer" type="checkbox" style="width: 30px; height: 30px"></h2>
             <h2>Background Color:</h2>
-            <canvas id="setBg" style="width: 280px; height: 70px; margin: 0px"></canvas>
+            <canvas id="setBg" style="width: 280px; height: 70px; margin: 0px"></canvas><br>
+            <label class="anyColour">Any color: <input type="color" id="bgColour"></label>
             <h2>Ground Color:</h2>
-            <canvas id="setG" style="width: 280px; height: 70px; margin: 0px"></canvas>
+            <canvas id="setG" style="width: 280px; height: 70px; margin: 0px"></canvas><br>
+            <label class="anyColour">Any color: <input type="color" id="groundColour"></label>
         </td><td>
-            <h2>Block Set:</h2>
-            <button id="setBlockA" class="smallButton">A</button>
-            <button id="setBlockB" class="smallButton grayButton">B</button>
-            <button id="setBlockC" class="smallButton grayButton">C</button>
-            <button id="setBlockD" class="smallButton grayButton">D</button>
-            <h2>Spike Set:</h2>
-            <button id="setSpikeA" class="smallButton">A</button>
-            <button id="setSpikeB" class="smallButton grayButton">B</button>
-            <button id="setSpikeC" class="smallButton grayButton">C</button>
-            <h2>Sprite Set:</h2>
-            <button id="setSpriteA" style="width: 100px" class="smallButton">Default</button>
-            <button id="setSpriteB" style="width: 90px" class="smallButton grayButton">Clouds</button>
-            <button id="setSpriteC" style="width: 160px" class="smallButton grayButton">ExtraSprites</button>
-            <h2 style="display: flex; align-items: center; justify-content: center;">Slopes: 
-            <input id="setSlopes" type="checkbox" style="width: 30px; height: 30px"></h2>
-            <h2>Max Fall Speed:</h2> <!-- its sad that i have to reverse these -->
+            <h2>Max Fall Speed:</h2>
             <button id="setMax7" class="smallButton">7</button>
             <button id="setMax6" class="smallButton grayButton">6</button>
-            <h2>Spawn Y Position:</h2>
-            <input type="text" id="setSpawnHi" maxlength=2 style="width: 50px" value="B0">
-            <input type="text" id="setSpawnLo" maxlength=2 style="width: 50px" value="00">
-            <h2>Scroll Y Position:</h2>
-            <input type="text" id="setScrollHi" maxlength=2 style="width: 50px" value="02">
-            <input type="text" id="setScrollLo" maxlength=2 style="width: 50px" value="EF">
+            <h2>Menu:</h2>
+            <button id="setMenuMain" style="width: 90px" class="smallButton">Main</button>
+            <button id="setMenuExtra" style="width: 90px" class="smallButton grayButton">Extra</button>
+            <h2>Place in Menu:</h2>
+            <input type="number" id="setOrder" class="grayButton" min=1 value=1>
+            <h2>Playtest On:</h2>
+            <button id="setMachineGBC" style="width: 90px" class="smallButton">GBC</button>
+            <button id="setMachineGB" style="width: 90px" class="smallButton grayButton">GB</button>
             <br><br>
             <button class="smallButton" style="width: 100px; height: 50px; font-size: 30px;"
             onclick="gid('levelSettings').style.display = 'none'">OK</button>
         </td><td>
-            <h2 id="starsLabel">Stars: 3</h2>
-            <input type="range" id="setStars" min="1" max="15" value="3" step="1">
             <h2>Difficulty:</h2>
             <select id="setDifficulty" class="grayButton">
-                <option value="AUTO">Auto</option>
-                <option value="EASY">Easy</option>
-                <option value="NORMAL" selected>Normal</option>
-                <option value="HARD">Hard</option>
-                <option value="HARDER">Harder</option>
-                <option value="INSANE">Insane</option>
-                <option value="&#x44;&#x45;&#x4D;&#x4F;&#x4E;">&#x44;&#x65;&#x6D;&#x6F;&#x6E;</option>
+                <option>Auto</option>
+                <option>Easy</option>
+                <option>Normal</option>
+                <option>Hard</option>
+                <option>Harder</option>
+                <option>Insane</option>
+                <option>Easy Demon</option>
+                <option>Demon</option>
+                <option>Insane Demon</option>
+                <option value="NA">No rating</option>
             </select>
-            <h2>Upper Text:</h2>
-            <input type="text" id="setUpperText" maxlength=15 style="width: 220px" value="LEVEL">
-            <h2>Lower Text:</h2>
-            <input type="text" id="setLowerText" maxlength=15 style="width: 220px" value="NAME">
+            <h2>Title:</h2>
+            <input type="text" id="setTitle" maxlength=18 style="width: 260px" value="MY LEVEL">
             <h2>Song:</h2>
             <select id="songSelect" class="grayButton" style="width: 200px"></select><br>
             <button id="audioLoadButton" class="grayButton" onclick="gid('audioLoad').click()">Upload...</button>
@@ -191,9 +163,7 @@
             <h2>Gridlines:<input id="gridlineEnable" type="checkbox"></h2>
             <h2>Attempt Counter:<input id="attemptEnable" type="checkbox"></h2>
             <h2>Color Preview:<input id="colorPreviewEnable" type="checkbox"></h2>
-            <h2>Sprite Preview:<input id="spritePreviewEnable" type="checkbox"></h2>
             <h2>Playtest Shadow:<input id="shadowEnable" type="checkbox"></h2>
-            <h2>Detect Set on Import:<input id="autoDetectEnable" type="checkbox"></h2>
             <h2>Pathline:<input id="pathlineEnable" type="checkbox"></h2>
             <h2>Fix Song Drift:<input id="fixSongDriftEnable" type="checkbox"></h2>
             <button class="smallButton" style="width: 100px; height: 50px; margin-left: 10vw; font-size: 30px"
@@ -213,18 +183,26 @@
         </td></tr></table>
     </div>
     <div id="loadingPopup" class="menuPopup smallPopup">Loading...</div>
-    <div id="metadataPopup" class="menuPopup smallPopup">
-        Select Metadata to Load:
-        <br><select id="metadataSelect" class="grayButton"></select><br>
+    <div id="levelPopup" class="menuPopup smallPopup">
+        Select a Level:
+        <br><select id="levelSelect" class="grayButton"><option value="">...</option></select><br>
+        <button class="smallButton grayButton" style="width: 90px" onclick="gid('levelPopup').style.display = 'none'">Cancel</button>
     </div>
-    <input type="file" id="fileLoad" accept=".tmx,.xml,.fdlvl" hidden>
-    <script src="fdcompiler/cc65.js"></script>
-    <script src="fdcompiler/ca65.js"></script>
-    <script src="fdcompiler/ld65.js"></script>
-    <script src="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide.js"></script>
-    <script src="https://unpkg.com/jsnes@2.0.0/dist/jsnes.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <div id="problemPopup" class="menuPopup smallPopup" role="alertdialog">
+        <p id="problemText"></p>
+        <details><summary>Details</summary><pre id="problemDetails"></pre></details>
+        <button class="smallButton" style="width: 100px; height: 50px; font-size: 30px" onclick="gid('problemPopup').style.display = 'none'">OK</button>
+    </div>
+    <div hidden>
+        <div id="triggerOptions" class="objectOptions">
+            <label>Color: <input type="color" id="triggerColour" value="#ffffff"></label>
+            <label>Fade: <select id="triggerFade" class="grayButton"><option>0.3 s</option><option>instant</option><option>0.5 s</option><option>1 s</option><option>2 s</option><option>4 s</option><option>10 s</option></select></label>
+        </div>
+        <div id="mirrorOptions" class="objectOptions"><label>Mirror portals: instant <input type="checkbox" id="mirrorInstant"></label></div>
+    </div>
+    <input type="file" id="fileLoad" accept=".tmx,.xml" hidden>
     <script type="module">import * as gdr from "./gdrweb/gdrweb.js"; window.gdr = gdr;</script>
-    <script src="spritesheet.js"></script>
+    <script src="level.js"></script>
+    <script src="emulator.js"></script>
     <script src="script.js"></script>
 </body></html>

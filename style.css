@@ -172,9 +172,6 @@ input[type=checkbox] { width: 30px; height: 30px }
     border-bottom: 3px solid #2d2d2d;
     box-shadow: 0 0 0 2px black, 0 0 0 4px #7d7d7d;
 }
-.invalidTileButton {
-    box-shadow: 0 0 0 2px #500, 0 0 0 4px #f55;
-}
 .tileContainer {
     position: absolute;
     display: none;
@@ -313,12 +310,24 @@ td { vertical-align: top; text-align: center }
     align-items: center;
     justify-content: center;
 }
-#metadataPopup {
+#levelPopup {
     top: calc(35vh - 80px);
-    left: calc(50vw - 150px);
-    width: 300px;
-    height: 80px;
+    left: calc(50vw - 200px);
+    width: 400px;
+    height: 130px;
     padding-top: 10px;
+}
+#problemPopup {
+    top: 20vh;
+    left: calc(50vw - 300px);
+    width: 600px;
+    height: auto;
+    max-height: 60vh;
+    padding: 10px;
+    font-size: 20px;
+    & p { white-space: pre-line }
+    & details { margin-bottom: 15px; font-size: 16px }
+    & pre { text-align: left; font-size: 12px; white-space: pre-wrap; max-height: 25vh; overflow: auto; user-select: text; -webkit-user-select: text }
 }
 #saveContainer {
     position: absolute;
@@ -355,3 +364,31 @@ td { vertical-align: top; text-align: center }
         flex: 1 1 auto;
     }
 }
+#transformContainer > #halfX, #transformContainer > #halfY {
+    flex: 0 0 28px;
+    width: 28px;
+    margin: 3px;
+    padding: 0px;
+    font-size: 12px;
+}
+#transformContainer > select {
+    flex: 1 1 80px;
+    width: 80px;
+    height: 30px;
+    margin: 3px;
+    padding: 0px;
+    font-size: 12px;
+}
+.objectOptions, .anyColour {
+    font-family: Pusab;
+    font-size: 18px;
+    color: white;
+    text-shadow: 0 0 2px black;
+}
+.objectOptions {
+    display: inline-block;
+    vertical-align: top;
+    margin: 12px;
+    & label { margin-right: 20px }
+}
+input[type=color] { width: 60px; height: 30px; vertical-align: middle; cursor: pointer }

@@ -1,42 +1,37 @@
-# Famidash Editor
-This is a web-based level editor for the game [Famidash](https://github.com/tfdsoft/famidash), a remake of Geometry Dash for the NES. It's designed to look like the regular Geometry Dash editor. It is made for a laptop or PC but a phone should be able to run it in some capacity.
-This is still under development. You can suggest features or report bugs on the GitHub Issues page.
+# PocketTile
+A web-based level editor for [Pocket Dash](https://github.com/ElAngel378/POCKET_DASH), a Geometry Dash demake for the Game Boy and Game Boy Color. It's designed to look like the regular Geometry Dash editor. It is made for a laptop or PC but a phone should be able to run it in some capacity.
+
+This is a fork of **[FamiTile](https://github.com/nerdboy628/famidash-editor)** by **Nerdboy**, the level editor for [Famidash](https://github.com/tfdsoft/famidash), made with Nerdboy's permission. The interface and most of the tools are Nerdboy's work; the objects, the level format, the ROM building and the emulation are Pocket Dash's.
 
 ## How to use
 ### Basic Interactions
  - Left-click to place something. You can drag to place several things at once.
- - Right-click to select whatever's under the mouse. Right-click and drag to make a rectangular selection.
+ - Right-click to select whatever's under the mouse. Right-click and drag to make a rectangular selection. Escape lets go of it, Delete removes what's in it, Ctrl+C and Ctrl+V copy and paste it.
  - With a trackpad, swipe with two fingers to move around. With a mouse, you can either middle-click and drag, or use the scroll wheel to move horizontally and hold shift while scrolling to move vertically.
  - With a trackpad, pinch to zoom. With a mouse, use the scroll wheel while holding Control.
 ### UI
- - The objects are organized into tabs. Click on a tab to view each group of objects, and click on the object's icon to select it. Click the blue arrows to scroll through more objects if they don't all fit on the screen at once.
- - The Hide Tiles/Sprites buttons will hide all objects on the corresponding layer when clicked.
- - If you have selected multiple objects, ↻ and ↺ will rotate them clockwise and counterclockwise, and ↔︎ and ↕︎ will flip them horizontally and vertically. (These actions may not work great if the selection isn't a square)
- - Click the Tools button to show various editing tools, including pen, line, rectangle, fill, slope, move, and structure.
-	 - Hold shift while moving a sprite to move it with pixel precision.
- - The top of the screen has the undo/redo, eraser, save, settings, and playtest buttons (click the save icon to reveal the save, load, and export buttons), as well as the GMD overlay menu.
-	 - When playtesting, press X or the up arrow to jump (or tap on mobile).
-	 - You can import a GMD file (geometry dash level) into this editor by dropping it onto the map or uploading it from the menu, and the level will be displayed behind the tile map so you can easily reference it when copying a level. The menu contains horizontal/vertical offset options.
-### Settings
-The settings menu contains settings for the starting speed, gamemode, position, and colors, tileset options, etc, as well as the title, difficulty, and song. You can select one of the preset songs or upload your own audio file (you can't put an audio file ingame, this will only work when playtesting).
-To export the level settings, press the Copy button and paste the data somewhere; you can import it back with the Load button.
-The settings menu also contains these editor options:
-- Autosave - the editor will automatically save any edits to local storage or the file you downloaded
-- Hide/show gridlines, attempt counter, playtest shadow
-- Color preview - if disabled, everything will display with the default colors; useful for if there is a section in the level with dark colors
-- Sprite preview - if disabled, sprites will show their one-tile icon; if enabled, sprites will look like they do ingame
-- Detect set on import - when you upload a level it will try to auto detect some of the settings
-- Pathline - shows the path the player took during playtesting
-- Fix song drift - enabled by default, keeps your audio file in sync with the game. Disable if the audio is stuttering even when the game is running smoothly.
+ - The objects are organized into tabs. Click the blue arrows to scroll through more objects if they don't all fit on the screen at once.
+ - ↻ and ↺ (or E and Q) rotate and ↔︎ and ↕︎ flip: the selection if there is one, otherwise the object you're about to place.
+ - ½→ and ½↓ place objects half a block to the right or down.
+ - The list next to them is the layer you build on. Each layer has one object per spot, and later layers are in front of earlier ones.
+ - The Tools button shows the pen, line, rectangle, fill, move and structure tools, and the level's size. Structure turns connected blocks into one shape with the right edges. Hold shift while moving a sprite to move it with pixel precision.
+ - Start Pos: a playtest starts there, with the gamemode, gravity, size and colors the player would have. You always start on the ground.
+ - Colors: pick a trigger in the last tab and set its color and fade next to it. Right-click a placed one to copy its color. Changing the color also changes the triggers in the selection.
+ - The download icon has the save, load and export buttons, and the game's own levels to look at.
+ - When playtesting, press X, Space or the up arrow to jump (or tap on mobile), Escape to stop, `.` for double and `,` for half speed.
+ - You can drop a GMD file (Geometry Dash level) onto the map to show it behind yours as a reference.
+### Files
+Levels are TMX files, the same ones [Tiled](https://www.mapeditor.org) uses for Pocket Dash: a level can go back and forth between the two. To put it in the game, save it in `levels/chr_data/tmx/`.
 ### Limitations
-- Famidash levels have two layers; a tile and a sprite layer. There can only be one object at each spot on each layer.
-- The level height is limited to 57 blocks high.
-- In platformer mode you cannot scroll backwards.
-- If the parallax background is enabled you can't use slopes and some sprites. The sprites that won't render properly in the current tileset will be highlighted in red.
-### Objects Not in Geometry Dash
-- Ninja portal (dark green) - like the cube, but you get three mid-air jumps
-- Pogo (dark blue) - bounces on land, click = black orb
-- Snake (light red) - like the wave; hold to go straight, release to switch gravity
-- Football (gray) - hold to charge a jump, release to jump; holding longer = higher jump, holding too long = no jump
-- Extra slow speed portal
-- Random portal
+ - The level can be 57 blocks high.
+ - About 200 different combinations of overlapping objects per level. The editor tells you when there are too many.
+ - Your own audio file only plays in the editor, it doesn't get into the ROM.
+
+## Running it on your computer
+It needs a web server, for example `python -m http.server` in this folder, and an internet connection: Python ([Pyodide](https://pyodide.org)) and the emulator ([binjgb](https://github.com/binji/binjgb), MIT, by Ben Smith) are loaded from a CDN.
+
+The `pocketdash` folder comes from the game. After a change to the game, make it again in the game's folder:
+```
+python tools/slot/make_kit.py
+python tools/slot/make_web.py ../pocketdash-editor
+```
