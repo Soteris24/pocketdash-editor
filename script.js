@@ -370,6 +370,7 @@ document.addEventListener('mouseup', ()=>{
 });
 canvas.addEventListener('touchstart', (e)=>{
     e.preventDefault();
+    showName('');
     if (e.touches.length === 2) {
         prevZoomDistance = pinchDist(e.touches[0], e.touches[1]);
         initZoom = camera.z;
@@ -459,6 +460,10 @@ function sizeOf(gid) { // as it stands on the map
     if (!art) return [16,16];
     return (gid & FLIP_D) && !isSprite(gid) ? [art[3],art[2]] : [art[2],art[3]];
 };
+function showName(name) { // of the object button under the mouse: some objects look the same
+    gid('objectName').textContent = name;
+    gid('objectName').hidden = !name;
+};
 function createTileButtons() {
     function picture(id, className) {
         const btn = document.createElement('canvas'), [x,y,w,h] = artOf(id), size = Math.max(16,w,h);
@@ -478,8 +483,10 @@ function createTileButtons() {
             if (!artOf(i)) continue;
             const btn = picture(i,'tileButton');
             btn.id = `btn${i}`;
-            btn.title = game.names[isSprite(i)?'sprites':'gd_objects'][isSprite(i)?i-SPRITE_FIRST:i-1] || '';
+            btn.ariaLabel = game.names[isSprite(i)?'sprites':'gd_objects'][isSprite(i)?i-SPRITE_FIRST:i-1] || '';
             btn.addEventListener('click', ()=>{selectTile(i)});
+            btn.addEventListener('mouseenter', ()=>{showName(btn.ariaLabel)}); // (on a phone: a tap)
+            btn.addEventListener('mouseleave', ()=>{showName('')});
             container.appendChild(btn);
         };
         if (tab==9) container.appendChild(gid('triggerOptions'));
@@ -741,10 +748,10 @@ function draw() {
     ctx.fillStyle = '#FFF';
     const [x,y] = dispToGrid(...mousepos);
     let cornerText = `${x},${y}  `;
-    if (selectedTile!=-1) cornerText += `Selected: ${gid(`btn${selectedTile}`)?.title}  `;
+    if (selectedTile!=-1) cornerText += `Selected: ${gid(`btn${selectedTile}`)?.ariaLabel}  `;
     if (!playtesting && x>=0 && y>=0 && x<level.w && y<level.h) {
         const under = topAt(...dispToPx(...mousepos));
-        if (under) cornerText += `Here: ${gid(`btn${under.gid & ID_MASK}`)?.title}${under.layer?` (${under.layer.name})`:''}`;
+        if (under) cornerText += `Here: ${gid(`btn${under.gid & ID_MASK}`)?.ariaLabel}${under.layer?` (${under.layer.name})`:''}`;
     };
     ctx.fillText(cornerText,10,15);
     if (prefs[5] && pathline.length) {

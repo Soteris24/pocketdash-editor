@@ -10,7 +10,7 @@ This is a fork of **[FamiTile](https://github.com/nerdboy628/famidash-editor)** 
  - With a trackpad, swipe with two fingers to move around. With a mouse, you can either middle-click and drag, or use the scroll wheel to move horizontally and hold shift while scrolling to move vertically.
  - With a trackpad, pinch to zoom. With a mouse, use the scroll wheel while holding Control.
 ### UI
- - The objects are organized into tabs. Click the blue arrows to scroll through more objects if they don't all fit on the screen at once.
+ - The objects are organized into tabs. Click the blue arrows to scroll through more objects if they don't all fit on the screen at once. Hover over an object (or tap it) to see its name: some look the same but work differently.
  - ↻ and ↺ (or E and Q) rotate and ↔︎ and ↕︎ flip: the selection if there is one, otherwise the object you're about to place.
  - ½→ and ½↓ place objects half a block to the right or down.
  - The list next to them is the layer you build on. Each layer has one object per spot, and later layers are in front of earlier ones.
