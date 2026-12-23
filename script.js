@@ -557,17 +557,23 @@ for (let id of ['triggerColour','triggerFade','mirrorInstant']) gid(id).addEvent
 let painted, behind, paintParts, behindParts, paintedColours = '';
 const paints = [ // tiles.png (tools/level_objects.py PALETTES) -> the colour of the game
     [0,0,0,64,'darker'], [0,0,0,255,'black'], [255,255,255,255,'outline'], [74,205,32,255,'cube1'], [0,255,255,255,'cube2'],
-    [0,0,0,191,'quarter'], [255,255,255,96,'mix'], [255,255,255,64,'mix']
+    [0,0,0,191,'quarter'], [255,255,255,96,'mix'], [255,255,255,64,'mix'],
+    [41,115,0,255,'ground1'], [-1,0,0,0,'ground2'], [-1,0,0,0,'ground3']
 ];
+const IN_GROUND_COLOURS = 5006; // the fake block's pattern: the ground's colours
 const HIDDEN = [5036,5037].map(id=>id+1), ORB_RING = 5016; // no picture in the game; the ring its orbs have by sprite
 const GROUND_PIECES = {5001: 'under', 5002: 'fill', 5003: 'top', 5004: 'top', 5005: 'under', 5006: 'fill'}; // drawn as the ground
 function preparePaint() {
     const {width,height,data} = sheetPixels;
     painted = new OffscreenCanvas(width,height); behind = new OffscreenCanvas(width,height);
     paintParts = new Uint8Array(width*height); behindParts = new Uint8Array(width*height);
-    for (let [x0,y0,w,h] of Object.values(game.tiles.gd_objects)) {
+    for (let [id,[x0,y0,w,h]] of Object.entries(game.tiles.gd_objects)) {
         for (let y = y0; y < y0+h; y++) for (let x = x0; x < x0+w; x++) {
             const i = y*width+x, p = data.subarray(i*4,i*4+4);
+            if (id==IN_GROUND_COLOURS && p[0]!=255) {
+                paintParts[i] = 1+paints.findIndex(c=>c[4]==(!p[3]?'ground3':p[0]==41?'ground1':'ground2'));
+                continue;
+            };
             if (!p[3]) continue;
             paintParts[i] = 1+paints.findIndex(c=>c[0]==p[0] && c[1]==p[1] && c[2]==p[2] && c[3]==p[3]);
             if (p[0]==255 && p[1]==0) continue; // (the mark of what has no picture)
@@ -579,7 +585,9 @@ function preparePaint() {
 };
 const as32 = c=>{const [r,g,b] = to8(c); return (255<<24 | b<<16 | g<<8 | r)>>>0};
 function paintObjects(colours) {
-    const key = JSON.stringify(['sky','darker','outline','cube1','cube2','quarter','mix'].map(k=>colours[k]));
+    const ground = colours.groundPattern;
+    colours = {...colours, ground1: ground[1], ground2: ground[2], ground3: ground[3]};
+    const key = JSON.stringify(paints.map(p=>colours[p[4]]));
     if (key==paintedColours) return;
     paintedColours = key;
     const {width,height} = sheetPixels, image = new ImageData(new Uint8ClampedArray(sheetPixels.data),width,height), pixels = new Uint32Array(image.data.buffer);
