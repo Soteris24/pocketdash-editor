@@ -48,21 +48,20 @@ let erased = ''; // the last half block the eraser was on: once each
 let layerShown = [true,true];
 let history = [];
 let historyIndex = -1;
-const prefNames = ['autosave','gridline','attempt','colorPreview','shadow','pathline','fixSongDrift'];
-let prefs = [1,1,1,1,0,1,1];
+const prefNames = ['autosave','gridline','attempt','colorPreview','shadow','pathline','fixSongDrift','gameSprites'];
+let prefs = [1,1,1,1,0,1,1,1];
 let colourLists = null; // the level's colours along the way, found again after a change
 let playtesting = false;
 let playtestState = {x:0,y:0,playerX:0};
 let playtestScroll = [0,0];
 const levelSong = new Audio();
-let startPos = 0;
 let gmdRenderer, gmd;
 const cellSize = 40;
-let game, sheet, sheetPixels, patterns; // Pocket Dash's art (pocketdash/, made by the game's tools/slot/make_web.py)
+let game, sheet, sheetPixels, patterns, spriteSheet, spritePixels; // Pocket Dash's art (pocketdash/, made by the game's tools/slot/make_web.py)
 let level = newLevel();
 try {
     const saved = JSON.parse(localStorage.getItem('pocketdash_editor_prefs'));
-    if (saved?.length == prefs.length) prefs = saved;
+    if (saved?.length <= prefs.length) prefs = [...saved,...prefs.slice(saved.length)];
 } catch {};
 for (let i = 0; i < prefs.length; i++) gid(prefNames[i]+'Enable').checked = prefs[i];
 
@@ -165,7 +164,7 @@ gid('levelSelect').addEventListener('change', async ()=>{
     } catch (e) {problem(e.message)};
 });
 gid('exportRom').addEventListener('click', async ()=>{
-    const rom = await buildRom(0);
+    const rom = await buildRom(false);
     if (rom) download(new Blob([rom], {type: 'application/octet-stream'}), fileName()+'.gb');
 });
 gid('exportImage').addEventListener('click', exportImage);
@@ -213,7 +212,6 @@ function toolButton(x) {
 gid('widthInput').addEventListener('change', ()=>{
     const w = parseInt(widthInput.value);
     regrid(w, level.h, (x,y)=>[x,y], (x)=>x<w&&[0,0]);
-    startPos = Math.min(startPos,w-16);
     saveHistory(); draw();
 });
 gid('heightInput').addEventListener('change', ()=>{ // rows come and go at the top
@@ -226,7 +224,7 @@ gid('heightInput').addEventListener('change', ()=>{ // rows come and go at the t
 gid('clearButton').addEventListener('click', ()=>{
     if (window.confirm('Are you sure you want to clear all tiles and sprites?')) {
         level = newLevel();
-        fileHandle = undefined; startPos = 0; pathline = [];
+        fileHandle = undefined; pathline = [];
         levelChanged(); resetCamera(); saveHistory(); draw();
     };
 });
@@ -327,7 +325,7 @@ canvas.addEventListener('mousedown', (e)=>{
             };
         } else if (tool==0 || selection) {placeBlock()}
         else if (tool==5) structure()
-        else if (tool==7) startPos = Math.max(0,Math.min(dispToGrid(...mousepos)[0],level.w-16));
+        else if (tool==7) placeStart();
         draw();
     };
     if (e.button == 2) {
@@ -391,7 +389,7 @@ canvas.addEventListener('touchend', ()=>{
         mouseState = 1; erased = '';
         if (tool==0 || selection) placeBlock()
         else if (tool==5) structure()
-        else if (tool==7) startPos = Math.max(0,Math.min(dispToGrid(...mousepos)[0],level.w-16));
+        else if (tool==7) placeStart();
     };
     document.dispatchEvent(new MouseEvent('mouseup'));
 });
@@ -554,34 +552,97 @@ for (let id of ['triggerColour','triggerFade','mirrorInstant']) gid(id).addEvent
 });
 
 // ---- drawing
-let tinted = {}; // the sheet with other outlines, by colour
-function outlineSheet(colour) {
-    if (colour=='#ffffff') return sheet;
-    if (!tinted[colour]) {
-        if (Object.keys(tinted).length > 40) tinted = {};
-        const copy = new OffscreenCanvas(sheet.width,sheet.height), context = copy.getContext('2d');
-        const image = new ImageData(new Uint8ClampedArray(sheetPixels.data),sheet.width,sheet.height), data = image.data;
-        const [r,g,b] = [1,3,5].map(i=>parseInt(colour.slice(i,i+2),16));
-        for (let i = 0; i < data.length; i += 4) {
-            if (data[i]==255 && data[i+1]==255 && data[i+2]==255 && data[i+3]) [data[i],data[i+1],data[i+2]] = [r,g,b];
+// The objects in the colours of a place, and the sky behind them: the Game Boy has one background, so an 8 x 8
+// tile with something of an object in it shows the plain sky around that, not the sky's pattern
+let painted, behind, paintParts, behindParts, paintedColours = '';
+const paints = [ // tiles.png (tools/level_objects.py PALETTES) -> the colour of the game
+    [0,0,0,64,'darker'], [0,0,0,255,'black'], [255,255,255,255,'outline'], [74,205,32,255,'cube1'], [0,255,255,255,'cube2'],
+    [0,0,0,191,'quarter'], [255,255,255,96,'mix'], [255,255,255,64,'mix']
+];
+const HIDDEN = [5036,5037].map(id=>id+1), ORB_RING = 5016; // no picture in the game; the ring its orbs have by sprite
+const GROUND_PIECES = {5001: 'under', 5002: 'fill', 5003: 'top', 5004: 'top', 5005: 'under', 5006: 'fill'}; // drawn as the ground
+function preparePaint() {
+    const {width,height,data} = sheetPixels;
+    painted = new OffscreenCanvas(width,height); behind = new OffscreenCanvas(width,height);
+    paintParts = new Uint8Array(width*height); behindParts = new Uint8Array(width*height);
+    for (let [x0,y0,w,h] of Object.values(game.tiles.gd_objects)) {
+        for (let y = y0; y < y0+h; y++) for (let x = x0; x < x0+w; x++) {
+            const i = y*width+x, p = data.subarray(i*4,i*4+4);
+            if (!p[3]) continue;
+            paintParts[i] = 1+paints.findIndex(c=>c[0]==p[0] && c[1]==p[1] && c[2]==p[2] && c[3]==p[3]);
+            if (p[0]==255 && p[1]==0) continue; // (the mark of what has no picture)
+            const tx = x0+((x-x0)&~7), ty = y0+((y-y0)&~7);
+            if (behindParts[ty*width+tx]) continue;
+            for (let dy = 0; dy < 8; dy++) behindParts.fill(1,(ty+dy)*width+tx,(ty+dy)*width+tx+8);
         };
-        context.putImageData(image,0,0);
-        tinted[colour] = copy;
     };
-    return tinted[colour];
+};
+const as32 = c=>{const [r,g,b] = to8(c); return (255<<24 | b<<16 | g<<8 | r)>>>0};
+function paintObjects(colours) {
+    const key = JSON.stringify(['sky','darker','outline','cube1','cube2','quarter','mix'].map(k=>colours[k]));
+    if (key==paintedColours) return;
+    paintedColours = key;
+    const {width,height} = sheetPixels, image = new ImageData(new Uint8ClampedArray(sheetPixels.data),width,height), pixels = new Uint32Array(image.data.buffer);
+    const table = [0,...paints.map(p=>as32(p[4]=='black'?[0,0,0]:colours[p[4]]))];
+    for (let i = 0; i < pixels.length; i++) if (paintParts[i]) pixels[i] = table[paintParts[i]];
+    painted.getContext('2d').putImageData(image,0,0);
+    const sky = as32(colours.sky);
+    for (let i = 0; i < pixels.length; i++) pixels[i] = behindParts[i] && sky;
+    behind.getContext('2d').putImageData(image,0,0);
+};
+// The game's own sprites instead of their icons
+function spriteArt(id) {return isSprite(id) && (playtesting || prefs[7]) && game.sprites[id-SPRITE_FIRST]};
+let moving60 = 0, sawMoving = false; // frames since the page opened; did the last picture have something that moves?
+function spriteFrame(kind,count) {
+    if (count==1) return 0;
+    sawMoving = true;
+    if (playtesting && gameBoy?.colour && playtestState.sky!==undefined) { // as the game has them now
+        const at = game.symbols;
+        const now = kind=='orb'?gameBoy.read(at.obj_anim_f):kind=='coin'?Math.floor(gameBoy.read(at.coin_frame_ctr)/5):Math.round(gameBoy.read(at.deco_set)/(27));
+        return Math.min(now,count-1);
+    };
+    if (kind=='deco') { // (they move to the music's drums; here to a steady beat)
+        const beat = moving60%30;
+        return beat<4?0:beat<8?2:beat<12?4:5;
+    };
+    return Math.floor(moving60/5)%count;
+};
+function drawSprite(art, x, y, scale, context) { // (x, y): the bottom left corner of its block
+    const [dx,dy,w,h,kind,frames] = art, [sx,sy] = frames[spriteFrame(kind,frames.length)];
+    const left = Math.round(x+dx*scale), top = Math.round(y+(dy-16)*scale);
+    context.drawImage(spriteSheet,sx,sy,w,h,left,top,Math.round(x+(dx+w)*scale)-left,Math.round(y+(dy+h-16)*scale)-top);
 };
 // (x, y): its bottom left corner on the canvas. scale: canvas pixels per pixel of art
-function drawObject(gid, x, y, scale, context=ctx, from=sheet) {
-    const art = artOf(gid);
+function drawObject(gid, x, y, scale, context=ctx, from=painted) {
+    const art = artOf(gid), own = spriteArt(gid & ID_MASK);
+    if (own) {
+        if (levelColours().rings && ORBS.includes(gid)) drawSprite(game.sprites.ring,x,y,scale,context);
+        drawSprite(own,x,y,scale,context);
+        return;
+    };
     if (!art) return;
-    const [sx,sy,sw,sh] = art, w = sw*scale, h = sh*scale;
-    if (!(gid & ~ID_MASK) || isSprite(gid)) {context.drawImage(isSprite(gid)?sheet:from,sx,sy,sw,sh,x,y-h,w,h); return};
-    const [bw,bh] = (gid & FLIP_D)?[h,w]:[w,h];
+    const [sx,sy,sw,sh] = art, [bw,bh] = (gid & FLIP_D) && !isSprite(gid)?[sh,sw]:[sw,sh];
+    const left = Math.round(x), top = Math.round(y-bh*scale), w = Math.round(x+bw*scale)-left, h = Math.round(y)-top; // (whole pixels: no seams)
+    if (!(gid & ~ID_MASK) || isSprite(gid)) {context.drawImage(isSprite(gid)?sheet:from,sx,sy,sw,sh,left,top,w,h); return};
     context.save();
-    context.translate(x+bw/2,y-bh/2);
+    context.translate(left+w/2,top+h/2);
     context.scale((gid & FLIP_H)?-1:1,(gid & FLIP_V)?-1:1);
+    const [aw,ah] = (gid & FLIP_D)?[h,w]:[w,h];
     if (gid & FLIP_D) context.transform(0,1,1,0,0,0);
-    context.drawImage(from,sx,sy,sw,sh,-w/2,-h/2,w,h);
+    context.drawImage(from,sx,sy,sw,sh,-aw/2,-ah/2,aw,ah);
+    context.restore();
+};
+// A piece of ground: the game draws the ground's own pattern there, lined up with the floor's
+function drawGround(piece, column, x, y, scale, context) {
+    const left = Math.round(x), top = Math.round(y-16*scale), w = Math.round(x+16*scale)-left, h = Math.round(y)-top, half = h>>1;
+    const sx = mod(column-(playtesting?gameBoy.column:0),4)*16;
+    if (piece=='top') {context.drawImage(groundCanvas,sx,0,16,16,left,top,w,h); return};
+    context.drawImage(groundCanvas,sx,8,16,8,left,top,w,half);
+    if (piece=='fill') {context.drawImage(groundCanvas,sx,8,16,8,left,top+half,w,h-half); return};
+    context.save(); // under a ceiling: the ground's top edge, upside down
+    context.translate(0,top+h);
+    context.scale(1,-1);
+    context.drawImage(groundCanvas,sx,0,16,8,left,0,w,h-half);
     context.restore();
 };
 let shownColours = '';
@@ -590,24 +651,24 @@ function paintPattern(context, pattern, colours) {
     for (let i = 0; i < pattern.shades.length; i++) image.data.set([...colours[pattern.shades[i]],255],i*4);
     context.putImageData(image,0,0);
 };
-function setColor(sky, ground) { // the sky and the ground in the game's shades of these colours
-    if (shownColours == sky+ground) return;
-    shownColours = sky+ground;
-    const rgb = colour => [1,3,5].map(i=>parseInt(colour.slice(i,i+2),16)), part = (c,f) => c.map(v=>Math.floor(v*f/256));
-    const s = rgb(sky), g = rgb(ground);
-    const distance = colour => rgb(colour).reduce((sum,v,i)=>sum+(v-g[i])**2,0); // dark: nearest to one of the dark swatches
-    const light = !['#000000','#666666',...swatches[1]].includes(swatches.flat().reduce((a,b)=>distance(b)<distance(a)?b:a));
-    paintPattern(parallaxCtx,patterns.sky,[s,part(s,game.shades.border),part(s,game.shades.body),part(s,game.shades.shadow)]);
-    paintPattern(groundCtx,patterns.ground,[[255,255,255],g,part(g,game.shades.grid_18),part(g,light?game.shades.grid_9:game.shades.grid_9_dark)]);
-    document.body.style.backgroundColor = sky;
+function setColors(colours) { // the sky, the ground and the objects
+    paintObjects(colours);
+    const key = JSON.stringify([colours.skyPattern,colours.groundPattern]);
+    if (shownColours == key) return;
+    shownColours = key;
+    paintPattern(parallaxCtx,patterns.sky,colours.skyPattern.map(to8));
+    paintPattern(groundCtx,patterns.ground,colours.groundPattern.map(to8));
+    document.body.style.backgroundColor = toHex(colours.sky);
 };
-function levelColours() {
-    colourLists ??= {
-        sky: colourTrack(BG_TRIGGER, hex6(level.props['BG colour'])),
-        ground: colourTrack(GROUND_TRIGGER, hex6(level.props['Ground colour'])),
-        outline: colourTrack(OUTLINE_TRIGGER, '#ffffff')
-    };
-    return colourLists;
+const ORBS = [5,6,11].map(i=>i+SPRITE_FIRST);
+function levelColours() { // its fades, and whether its orbs have their white rings by sprite (tools/level_objects.py sprite_rings)
+    if (colourLists) return colourLists;
+    const orbs = level.objects.filter(o=>ORBS.includes(o.gid)), layers = level.layers.filter(l=>l.cells.includes(ORB_RING));
+    const ringed = orbs.filter(o=>layers.some(l=>{
+        const x = (o.x-l.ox)/16, y = (o.y-l.oy)/16-1;
+        return Number.isInteger(x) && Number.isInteger(y) && x>=0 && y>=0 && x<level.w && y<level.h && l.cells[y*level.w+x]==ORB_RING;
+    })).length;
+    return colourLists = {fades: colourFades(level), rings: orbs.length>0 && (!ringed || ringed==orbs.length)};
 };
 // Where the sky's pattern starts, in px on the map. As in the game: it stands still against the floor, and
 // goes 1 px to the left on the screen for every frame the camera moves
@@ -620,29 +681,46 @@ function skyOrigin(scale) {
 function drawTiled(context, picture, x0, y, x1, scale) { // a pattern from x0 to x1, one row
     for (let x = x0; x < x1; x += picture.width*scale) context.drawImage(picture,x,y,picture.width*scale,picture.height*scale);
 };
-// Objects and sprites; colourAll: every object in the outline colour of its own place (the picture export)
-function drawLevel(context, cam, w, h, outline, colourAll=false) {
+// Objects and sprites, in the colours set; from column c0 to c1
+function drawLevel(context, cam, w, h, c0=0, c1=level.w-1) {
     const size = cellSize*cam.z, scale = size/16;
     if (layerShown[0] || (playtesting && !gmd)) {
-        const x0 = Math.max(0,Math.floor(-cam.x/size)-6), x1 = Math.min(level.w-1,Math.ceil((w-cam.x)/size));
+        const x0 = Math.max(0,c0-6,Math.floor(-cam.x/size)-6), x1 = Math.min(level.w-1,c1,Math.ceil((w-cam.x)/size));
         const y0 = Math.max(0,Math.floor(-cam.y/size)-1), y1 = Math.min(level.h-1,Math.ceil((h-cam.y)/size)+6);
-        const from = colourAll ? null : outlineSheet(outline);
+        const seen = [], rings = spriteArt(ORBS[0]) && levelColours().rings;
         for (let layer of level.layers) {
             if (layer.attrs.visible=='0') continue;
             for (let y = y0; y <= y1; y++) {
                 for (let x = x0, i = y*level.w+x0; x <= x1; x++, i++) {
-                    if (layer.cells[i]) drawObject(
-                        layer.cells[i], (x*16+layer.ox)*scale+cam.x, (y*16+16+layer.oy)*scale+cam.y, scale, context,
-                        from ?? outlineSheet(colourAt(levelColours().outline,x*16))
-                    );
+                    const gid = layer.cells[i], id = gid & ID_MASK;
+                    if (!gid || (rings && id==ORB_RING) || (playtesting && HIDDEN.includes(id))) continue;
+                    seen.push([gid,(x*16+layer.ox)*scale+cam.x,(y*16+16+layer.oy)*scale+cam.y,x]);
                 };
             };
         };
+        const aboveFloor = ()=>{context.beginPath(); context.rect(0,0,w,cam.y+floorRow()*size); context.clip()}; // (the game shows nothing of an object below it)
+        context.save();
+        aboveFloor();
+        if (!gmd) for (let [gid,x,y] of seen) if (!GROUND_PIECES[gid & ID_MASK]) drawObject(gid,x,y,scale,context,behind);
+        if (!playtesting) context.restore();
+        for (let [gid,x,y,column] of seen) {
+            const piece = GROUND_PIECES[gid & ID_MASK];
+            if (piece) drawGround(piece,column,x,y,scale,context)
+            else drawObject(gid,x,y,scale,context);
+        };
+        if (playtesting) context.restore();
     };
-    if (layerShown[1] && !playtesting) {
-        for (let o of level.objects) {
+    if (layerShown[1] || playtesting) {
+        const seen = level.objects.filter(o=>{
             const x = o.x*scale+cam.x, y = o.y*scale+cam.y;
-            if (x < -size || x > w || y < 0 || y > h+size) continue;
+            return x > -3*size && x < w+size && y > -3*size && y < h+4*size && !(playtesting && !spriteArt(o.gid));
+        });
+        if (spriteArt(ORBS[0])) { // as the game: the first in front, orbs, pads and decorations before the rest
+            const kind = o=>+/orb|deco/.test(spriteArt(o.gid)?.[4]);
+            seen.sort((a,b)=>kind(a)-kind(b) || b.x-a.x);
+        };
+        for (let o of seen) {
+            const x = o.x*scale+cam.x, y = o.y*scale+cam.y;
             drawObject(o.gid,x,y,scale,context);
             if (o.gid>=BG_TRIGGER) { // a trigger shows its colour
                 context.fillStyle = hex6(o.props.Colour || '#ffffff');
@@ -670,20 +748,39 @@ function drawGrid(context, cam, w, h) {
     context.stroke();
 };
 function draw() {
+    if (!playtesting || !playtestState.mirrored) {drawAll(); return};
+    // The game shows the level mirrored: so does the editor around it, with the game's screen at the same place
+    const x = camera.x;
+    ctx.save();
+    ctx.translate(canvas.width,0);
+    ctx.scale(-1,1);
+    camera.x = canvas.width-x-(playtestState.x*2+160)*camera.z*cellSize/16;
+    drawAll();
+    camera.x = x;
+    ctx.restore();
+};
+function drawAll() {
     if (!game) return;
     const size = camera.z*cellSize, scale = size/16;
-    const middle = playtesting ? playtestState.playerX : Math.max(0,(canvas.width/2-camera.x)/scale), colours = levelColours();
-    const [sky,ground,outline] = prefs[3]||playtesting
-        ? [colourAt(colours.sky,middle),colourAt(colours.ground,middle),colourAt(colours.outline,middle)]
-        : [DEFAULT_COLOUR,DEFAULT_COLOUR,'#ffffff'];
-    setColor(sky,ground);
+    const middle = playtesting ? playtestState.playerX : Math.max(0,(canvas.width/2-camera.x)/scale);
+    sawMoving = false;
+    if (playtesting && gameBoy.colour && playtestState.sky!==undefined) setColors(coloursOf(gameBoy.palettes())) // exactly what the game shows
+    else setColors(allColours(prefs[3]||playtesting ? coloursAt(levelColours().fades,middle) : colourFades({props: {}, objects: []})[0].to));
     widthText.textContent = `Width: ${widthInput.value}`;
     heightText.textContent = `Height: ${heightInput.value}`;
     ctx.clearRect(0,0,canvas.width,canvas.height);
     const [skyX,skyY] = skyOrigin(scale);
-    for (let y = -mod(-camera.y-skyY*scale,size*3); y <= canvas.height; y += size*3) {
-        drawTiled(ctx,parallaxCanvas,-mod(-camera.x-skyX*scale,size*4),y,canvas.width,scale);
+    let skyLeft = camera.x+skyX*scale;
+    ctx.save();
+    if (playtesting && playtestState.mirrored) { // (the sky's pattern isn't mirrored)
+        ctx.translate(canvas.width,0);
+        ctx.scale(-1,1);
+        skyLeft = canvas.width-camera.x-(playtestState.x+160+(playtestState.sky||0))*scale;
     };
+    for (let y = -mod(-camera.y-skyY*scale,size*3); y <= canvas.height; y += size*3) {
+        drawTiled(ctx,parallaxCanvas,-mod(-skyLeft,size*4),y,canvas.width,scale);
+    };
+    ctx.restore();
     if (gmd) {
         let scaledZoom = camera.z*cellSize/30;
         gmdRenderer.camera.x = (-camera.x+canvas.width/2)/scaledZoom-parseFloat(gid('gmdOffsetX').value)*30;
@@ -700,16 +797,22 @@ function draw() {
         ctx.clip();
         ctx.fillStyle = '#000';
         ctx.fillRect(left,floor,right-left,canvas.height-floor);
-        const start = playtesting?gameBoy.column%4*size:0; // (the game's ground starts where the playtest does)
-        const x0 = camera.x+start+Math.floor((left-camera.x-start)/(size*4))*size*4;
-        for (let x = x0; x < right; x += size*4) { // its last line goes on down
+        let start = camera.x+(playtesting?gameBoy.column%4*size:0), from = left, to = right; // (the game's ground starts where the playtest does)
+        if (playtesting && playtestState.mirrored) { // (not mirrored either)
+            ctx.translate(canvas.width,0);
+            ctx.scale(-1,1);
+            start = canvas.width-camera.x-(gameBoy.column%4*16+16)*scale;
+            [from,to] = [canvas.width-right,canvas.width-left];
+        };
+        const x0 = start+Math.floor((from-start)/(size*4))*size*4;
+        for (let x = x0; x < to; x += size*4) { // its last line goes on down
             ctx.drawImage(groundCanvas,0,15,64,1,x,floor+size-1,size*4,canvas.height-floor);
         };
-        drawTiled(ctx,groundCanvas,x0,floor,right,scale);
+        drawTiled(ctx,groundCanvas,x0,floor,to,scale);
         ctx.restore();
     };
     if (prefs[1] && !playtesting) drawGrid(ctx,camera,canvas.width,canvas.height);
-    drawLevel(ctx,camera,canvas.width,canvas.height,outline);
+    drawLevel(ctx,camera,canvas.width,canvas.height);
     if (prefs[2] && !playtesting) {
         ctx.drawImage(attemptCanvas, camera.x+3*size, camera.y+(floorRow()-4.5)*size, 7.4375*size, .5*size);
     };
@@ -735,10 +838,11 @@ function draw() {
             drawObject((selectedTile|brushFlags)>>>0,(s.x*16+s.ox)*scale+camera.x,((s.y+1)*16+s.oy)*scale+camera.y,scale);
         };
     };
-    if ((tool==7 || startPos) && !playtesting) {
-        ctx.drawImage(startPosImg,(tool==7&&mouseState!=1&&!isMobile?dispToGrid(...mousepos)[0]:startPos)*size+camera.x,(floorRow()-1)*size+camera.y,size,size);
+    if (!playtesting) {
+        const block = ({x,y})=>ctx.drawImage(startPosImg,x*size+camera.x,y*size+camera.y,size,size);
+        if (tool==7 && mouseState!=1 && !isMobile) block(startSpot());
         ctx.globalAlpha = 1;
-        if (startPos) ctx.drawImage(startPosImg,startPos*size+camera.x,(floorRow()-1)*size+camera.y,size,size);
+        if (level.start) block(level.start);
     };
     const area = selectedArea || (mouseState==2 && [...dispToGrid(drag[0],drag[1]),...dispToGrid(drag[2],drag[3])]);
     if (area && !playtesting) {
@@ -764,36 +868,47 @@ function draw() {
         const under = topAt(...dispToPx(...mousepos));
         if (under) cornerText += `Here: ${gid(`btn${under.gid & ID_MASK}`)?.ariaLabel}${under.layer?` (${under.layer.name})`:''}`;
     };
-    ctx.fillText(cornerText,10,15);
-    if (prefs[5] && pathline.length) {
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#eee';
-        ctx.beginPath();
-        pathline.forEach((p,i)=>ctx[i?'lineTo':'moveTo'](camera.x+p[0]*scale,camera.y+p[1]*scale));
-        ctx.stroke();
-    };
+    if (!playtesting || !playtestState.mirrored) ctx.fillText(cornerText,10,15);
     if (playtesting && gameBoy) {
         ctx.save();
         if (prefs[4]) {
             ctx.shadowColor = 'rgba(0, 0, 0, 1)';
             ctx.shadowBlur = 100;
         };
-        ctx.drawImage(gameCanvas,camera.x+playtestState.x*scale,camera.y+playtestState.y*scale,160*scale,144*scale);
+        ctx.translate(camera.x+(playtestState.x+80)*scale,camera.y+playtestState.y*scale);
+        if (playtestState.mirrored) ctx.scale(-1,1); // (it's mirrored already)
+        ctx.drawImage(gameCanvas,-80*scale,0,160*scale,144*scale);
         ctx.restore();
+    };
+    if (prefs[5] && pathline.length) { // (the picture is a frame older than the player's place in memory)
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#eee';
+        ctx.beginPath();
+        (playtesting?pathline.slice(0,-1):pathline).forEach((p,i)=>ctx[i?'lineTo':'moveTo'](camera.x+p[0]*scale,camera.y+p[1]*scale));
+        ctx.stroke();
     };
 };
 function exportImage() {
-    const cam = {x: 0, y: 0, z: 16/cellSize}, colours = levelColours(), floor = floorRow()*16;
+    const cam = {x: 0, y: 0, z: 16/cellSize}, floor = floorRow()*16;
     imageCanvas.width = level.w*16; imageCanvas.height = floor+50;
     imageCtx.imageSmoothingEnabled = false;
-    for (let x = 0; x < level.w*16; x += 16) { // each column in its own colours
-        setColor(colourAt(colours.sky,x),colourAt(colours.ground,x));
-        for (let y = mod(floor-32,48)-48; y < floor; y += 48) imageCtx.drawImage(parallaxCanvas,x%64,0,16,48,x,y,16,48);
-        imageCtx.drawImage(groundCanvas,x%64,15,16,1,x,floor,16,50);
-        imageCtx.drawImage(groundCanvas,x%64,0,16,16,x,floor,16,16);
+    const {fades} = levelColours(), shades = Array.from({length: level.w},(_,x)=>coloursAt(fades,x*16)), key = c=>JSON.stringify(c);
+    for (let c0 = 0, c1; c0 < level.w; c0 = c1) { // each column in its own colours
+        for (c1 = c0+1; c1 < level.w && key(shades[c1])==key(shades[c0]); c1++);
+        setColors(allColours(shades[c0]));
+        imageCtx.save();
+        imageCtx.beginPath();
+        imageCtx.rect(c0*16,0,(c1-c0)*16,imageCanvas.height);
+        imageCtx.clip();
+        for (let x = c0*16; x < c1*16; x += 16) {
+            for (let y = mod(floor-32,48)-48; y < floor; y += 48) imageCtx.drawImage(parallaxCanvas,x%64,0,16,48,x,y,16,48);
+            imageCtx.drawImage(groundCanvas,x%64,15,16,1,x,floor,16,50);
+            imageCtx.drawImage(groundCanvas,x%64,0,16,16,x,floor,16,16);
+        };
+        if (prefs[1]) drawGrid(imageCtx,cam,imageCanvas.width,imageCanvas.height);
+        drawLevel(imageCtx,cam,imageCanvas.width,imageCanvas.height,c0,c1-1);
+        imageCtx.restore();
     };
-    if (prefs[1]) drawGrid(imageCtx,cam,imageCanvas.width,imageCanvas.height);
-    drawLevel(imageCtx,cam,imageCanvas.width,imageCanvas.height,'#ffffff',true);
     if (prefs[2]) imageCtx.drawImage(attemptCanvas,48,floor-72);
     draw();
     imageCanvas.toBlob((blob) => {
@@ -802,6 +917,14 @@ function exportImage() {
 };
 
 // ---- changing the level
+function startSpot() { // the start pos block's cell under the mouse
+    const [x,y] = dispToGrid(...mousepos);
+    return {x: Math.max(0,Math.min(x,level.w-16)), y: Math.max(0,Math.min(y,floorRow()-1))};
+};
+function placeStart() { // on the block itself: it goes away
+    const spot = startSpot(), old = level.start;
+    level.start = old && old.x==spot.x && old.y==spot.y ? null : spot;
+};
 function brushSpot(pos=mousepos) { // the cell under the mouse, half a block off where that's on
     const [px,py] = dispToPx(...pos), [ox,oy] = brushHalf;
     return {x: Math.floor((px-ox)/16), y: Math.floor((py-oy)/16), ox, oy};
@@ -842,7 +965,12 @@ function topAt(px,py) {
     };
     if (layerShown[1]) {
         for (let i = level.objects.length-1; i >= 0; i--) {
-            const o = level.objects[i], found = hit(o.gid,o.x,o.y);
+            const o = level.objects[i], art = spriteArt(o.gid);
+            let found = hit(o.gid,o.x,o.y);
+            if (art) { // its picture: portals are bigger than their block
+                const [dx,dy,w,h,,[[sx,sy]]] = art, ax = Math.floor(px-o.x-dx), ay = Math.floor(py-o.y+16-dy);
+                found ||= ax>=0 && ay>=0 && ax<w && ay<h && spritePixels.data[((sy+ay)*spriteSheet.width+sx+ax)*4+3];
+            };
             if (found) return {gid: o.gid, object: o};
         };
     };
@@ -1246,7 +1374,7 @@ async function save() {
 function loadText(text) {
     if (playtesting) stopPlaytest();
     level = parseTmx(text); // (throws before anything changed)
-    fileHandle = undefined; startPos = 0; pathline = [];
+    fileHandle = undefined; pathline = [];
     selection = selectedArea = false;
     levelChanged(); resetCamera(); saveHistory(); draw();
 };
@@ -1315,12 +1443,12 @@ function build(text) {
     return job.rom;
 };
 function buildAhead() { // after the first playtest: the next one doesn't have to wait
-    if (!lastBuild || lastBuild.done) build(writeFromStart(startPos)).catch(()=>{});
+    if (!lastBuild || lastBuild.done) build(writeFromStart()).catch(()=>{});
 };
-async function buildRom(column) {
+async function buildRom(fromStart) {
     gid('loadingPopup').textContent = 'Building ROM...';
     gid('loadingPopup').style.display = 'flex';
-    try {return await build(writeFromStart(column))}
+    try {return await build(fromStart?writeFromStart():writeTmx({...level, start: null}))}
     catch (e) {problem(e.message,e.details)}
     finally {gid('loadingPopup').style.display = 'none'};
 };
@@ -1335,10 +1463,10 @@ async function startPlaytest() {
     audioCtx ??= new AudioContext();
     audioCtx.resume();
     selection = selectedArea = false;
-    const column = startPos, rom = await buildRom(column);
+    const start = startState(playColour,parseInt(gid('songOffset').value)||0), column = level.start?.x??0, rom = await buildRom(true);
     if (!rom || playtesting) return;
-    try {gameBoy = new GameBoy(await GameBoy.module(),rom,gameCtx,audioCtx,playColour,[game.symbols.setting_music_fix,game.symbols.fur_zalt])} catch (e) {problem(e.message); return};
-    gameBoy.column = column;
+    try {gameBoy = new GameBoy(await GameBoy.module(),rom,gameCtx,audioCtx,playColour,[game.symbols.setting_music_fix,game.symbols.fur_zalt],[game.start,start.bytes])} catch (e) {problem(e.message); return};
+    gameBoy.column = column; gameBoy.startFrames = start.frames;
     hasPlayed = playtesting = true;
     wasInLevel = false; attempt = -1; pathline = []; playtestScroll = [0,0]; owedFrames = lastTime = 0; emulationSpeed = 1;
     gid('play').src = 'ui/pause.png';
@@ -1358,6 +1486,8 @@ function run(time) {
     if (lastTime) owedFrames = Math.min(owedFrames+(time-lastTime)*59.7275/1000*emulationSpeed,5*emulationSpeed);
     lastTime = time;
     if (owedFrames<.9) return;
+    const until = performance.now()+100;
+    while (gameBoy.winding && performance.now()<until) {gameBoy.frame(); owedFrames = 0}; // (to the start pos block's place in the song)
     while (owedFrames>=.9) {
         gameBoy.frame();
         owedFrames = Math.max(0,owedFrames-1);
@@ -1380,12 +1510,12 @@ function followGame() { // where the game is, from its memory; false once it lef
     if (camY<above-256) return true; // (not set up yet)
     const x = gameBoy.read16(player), y = gameBoy.read16(player+24)+gameBoy.read(player+3), dead = gameBoy.read(player+7);
     const moved = progress!=playtestState.progress, now = gameBoy.read16(at.attempt_count);
-    if (state==PLAY_LEVEL && (now!=attempt || progress<(playtestState.progress||0))) {pathline = []; attempt = now; songFrames = parseInt(gid('songOffset').value)||0};
+    if (state==PLAY_LEVEL && (now!=attempt || progress<(playtestState.progress||0))) {pathline = []; attempt = now; songFrames = gameBoy.startFrames};
     wasInLevel = true;
     // The picture is a frame older than cam_px and cam_py: the scroll registers have what it shows
-    const signed = v => (v<<24)>>24, scx = gameBoy.read(0xFF43), left = Math.max(0,progress-32), mirrored = gameBoy.read(player+10);
+    const signed = v => (v<<24)>>24, scx = gameBoy.read(0xFF43), left = Math.max(0,progress-32), mirrored = !!gameBoy.read(at.view_rev), start = mirrored?progress-32:left;
     playtestState = {
-        progress, x: left+(mirrored?0:signed(scx-left))+gameBoy.column*16, y: camY+signed(gameBoy.read(0xFF42)-camY)-above, playerX: x+gameBoy.column*16
+        progress, mirrored, x: start+signed((mirrored?-scx-144:scx)-start)+gameBoy.column*16, y: camY+signed(gameBoy.read(0xFF42)-camY)-above, playerX: x+gameBoy.column*16
     };
     if (playColour) playtestState.sky = scx-gameBoy.read(at.bg_gdma_shown);
     if (moved && !dead && state==PLAY_LEVEL) pathline.push([playtestState.playerX+8,y-above+8]);
@@ -1416,19 +1546,26 @@ for (let [type,down] of [['keydown',true],['keyup',false]]) {
 };
 window.addEventListener('blur',()=>{if (gameBoy) for (let b of new Set(Object.values(playKeys))) gameBoy.press(b,false)});
 
+// Sprites move while nothing else happens, too
+setInterval(()=>{
+    moving60 = Math.floor(performance.now()/1000*60);
+    if (sawMoving && !playtesting && !document.hidden) draw();
+},1000/12);
+
 // ---- start
 let startPosImg, colorsImg;
 (async ()=>{
     let sky, ground, attemptImg;
-    [game,sheet,sky,ground,startPosImg,colorsImg,attemptImg] = await Promise.all([
-        fetch('pocketdash/game.json').then(r=>r.json()), ...['pocketdash/tiles.png','pocketdash/sky.png','pocketdash/ground.png','startpos.png','colors.png','attempt.png'].map(loadImage)
+    [game,sheet,spriteSheet,sky,ground,startPosImg,colorsImg,attemptImg] = await Promise.all([
+        fetch('pocketdash/game.json').then(r=>r.json()), ...['pocketdash/tiles.png','pocketdash/sprites.png','pocketdash/sky.png','pocketdash/ground.png','startpos.png','colors.png','attempt.png'].map(loadImage)
     ]);
     const pixels = img=>{
         const context = new OffscreenCanvas(img.width,img.height).getContext('2d');
         context.drawImage(img,0,0);
         return context.getImageData(0,0,img.width,img.height);
     };
-    sheetPixels = pixels(sheet);
+    sheetPixels = pixels(sheet); spritePixels = pixels(spriteSheet);
+    preparePaint();
     const shades = (img,right,down)=>{ // starting there in the picture, as the game's do
         const {data,width,height} = pixels(img);
         return {width, height, shades: Array.from({length: width*height},(_,i)=>{

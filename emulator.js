@@ -13,13 +13,15 @@ class GameBoy {
         });
         return GameBoy.loading;
     };
-    // musicFix: the addresses of the game's MUSIC FIX setting and of what it changes
-    constructor(m, rom, context, audio, colour=true, musicFix=null) {
-        this.m = m; this.context = context; this.audio = audio; this.muted = false; this.soundAt = 0;
+    // musicFix: the addresses of the game's MUSIC FIX setting and of what it changes. start: [place in the ROM, bytes],
+    // the start position
+    constructor(m, rom, context, audio, colour=true, musicFix=null, start=null) {
+        this.m = m; this.colour = colour; this.context = context; this.audio = audio; this.muted = false; this.soundAt = 0;
         this.rom = m._malloc(rom.length);
         const memory = new Uint8Array(m.HEAP8.buffer, this.rom, rom.length);
         memory.set(rom);
         if (musicFix) this.forceMusicFix(memory, ...musicFix);
+        if (start) memory.set(start[1], start[0]);
         if (!colour) {
             memory[0x143] = memory[0x146] = 0; // no Color, no Super Game Boy (binjgb would be one)
             let sum = 0;
@@ -47,13 +49,28 @@ class GameBoy {
     press(button, down) {this.m[`_set_joyp_${button}`](this.e, down)};
     read(address) {return this.m._emulator_read_mem(this.e, address)};
     read16(address) {return this.read(address) + this.read(address+1)*256};
+    write(address, value) {this.m._emulator_write_mem(this.e, address, value)};
+    // The background's 32 colours on the screen, 5 bits a channel (Color only)
+    palettes() {
+        const index = this.read(0xFF68), bytes = [];
+        for (let i = 0; i < 64; i++) {this.write(0xFF68, i); bytes.push(this.read(0xFF69))};
+        this.write(0xFF68, index);
+        return Array.from({length: 32}, (_, i) => {
+            const c = bytes[2*i] | bytes[2*i+1]<<8;
+            return [c & 31, c>>5 & 31, c>>10 & 31];
+        });
+    };
+    // The game winds its song on to the start position: it has turned the sound off
+    get winding() {return this.read(0xFF25) == 0 && !!(this.read(0xFF26) & 128)};
     frame() {
         const until = this.m._emulator_get_ticks_f64(this.e)+TICKS_PER_FRAME;
         for (let event = 0; !(event & 5);) { // to the end of the picture (or a frame's time: the screen is off)
             event = this.m._emulator_run_until_f64(this.e, until);
             if (event & 2) this.sound();
         };
-        this.image.data.set(new Uint8Array(this.m.HEAP8.buffer, this.m._get_frame_buffer_ptr(this.e), 160*144*4));
+        const from = new Uint32Array(this.m.HEAP8.buffer, this.m._get_frame_buffer_ptr(this.e), 160*144), to = new Uint32Array(this.image.data.buffer);
+        if (this.colour) for (let i = 0; i < from.length; i++) to[i] = from[i] | (from[i]>>>5 & 0x070707) // 5 bits to 8: white is white
+        else to.set(from);
         this.context.putImageData(this.image, 0, 0);
     };
     sound() {

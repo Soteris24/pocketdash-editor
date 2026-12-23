@@ -86,7 +86,7 @@
                     <option value=3>Delete Column</option>
                 </select>
             </div>
-            <button id="startPosTool" class="toolButton">Start Pos<br>
+            <button id="startPosTool" class="toolButton" title="Click where playtests should start, also in the air. Click the block again to take it away. The number: how many frames further the song starts">Start Pos<br>
                 <input id="songOffset" type="number" class="grayButton" style="width: 50px" min=0 value=0></button>
             <button id="clearButton" class="toolButton">Clear<br>🔄</button>
         </div>
@@ -166,6 +166,7 @@
             <h2>Color Preview:<input id="colorPreviewEnable" type="checkbox"></h2>
             <h2>Playtest Shadow:<input id="shadowEnable" type="checkbox"></h2>
             <h2>Pathline:<input id="pathlineEnable" type="checkbox"></h2>
+            <h2>Game Sprites:<input id="gameSpritesEnable" type="checkbox"></h2>
             <h2>Fix Song Drift:<input id="fixSongDriftEnable" type="checkbox"></h2>
             <button class="smallButton" style="width: 100px; height: 50px; margin-left: 10vw; font-size: 30px"
             onclick="gid('editorSettings').style.display = 'none'">OK</button>
@@ -204,6 +205,7 @@
     <input type="file" id="fileLoad" accept=".tmx,.xml" hidden>
     <script type="module">import * as gdr from "./gdrweb/gdrweb.js"; window.gdr = gdr;</script>
     <script src="level.js"></script>
+    <script src="colours.js"></script>
     <script src="emulator.js"></script>
     <script src="script.js"></script>
 </body></html>

@@ -15,7 +15,8 @@ This is a fork of **[FamiTile](https://github.com/nerdboy628/famidash-editor)** 
  - ½→ and ½↓ place objects half a block to the right or down.
  - The list next to them is the layer you build on. Each layer has one object per spot, and later layers are in front of earlier ones.
  - The Tools button shows the pen, line, rectangle, fill, move and structure tools, and the level's size. Structure turns connected blocks into one shape with the right edges. Hold shift while moving a sprite to move it with pixel precision.
- - Start Pos: a playtest starts there, with the gamemode, gravity, size and colors the player would have. You always start on the ground.
+ - Start Pos: a block you can put anywhere, also in the air. Playtests start there, with the gamemode, gravity, size and colors the player would have, and with the song at that point. Click the block again to take it away. It is saved with the level but isn't in an exported ROM.
+ - Game Sprites (in the options): orbs, portals, pads, coins and decorations look and move as in the game. Without it they are small icons. While playtesting they always look like in the game.
  - Colors: pick a trigger in the last tab and set its color and fade next to it. Right-click a placed one to copy its color. Changing the color also changes the triggers in the selection.
  - The download icon has the save, load and export buttons, and the game's own levels to look at.
  - When playtesting, press X, Space or the up arrow to jump (or tap on mobile), Escape to stop, `.` for double and `,` for half speed.
