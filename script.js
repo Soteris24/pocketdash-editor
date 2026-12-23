@@ -609,6 +609,14 @@ function levelColours() {
     };
     return colourLists;
 };
+// Where the sky's pattern starts, in px on the map. As in the game: it stands still against the floor, and
+// goes 1 px to the left on the screen for every frame the camera moves
+function skyOrigin(scale) {
+    const y = floorRow()*16-32;
+    if (playtesting && playtestState.sky !== undefined) return [playtestState.x-playtestState.sky,y];
+    const left = Math.max(0,(canvas.width/2-camera.x)/scale-80); // what the game's screen would show here
+    return [left-left/PX_PER_FRAME,y];
+};
 function drawTiled(context, picture, x0, y, x1, scale) { // a pattern from x0 to x1, one row
     for (let x = x0; x < x1; x += picture.width*scale) context.drawImage(picture,x,y,picture.width*scale,picture.height*scale);
 };
@@ -672,8 +680,10 @@ function draw() {
     widthText.textContent = `Width: ${widthInput.value}`;
     heightText.textContent = `Height: ${heightInput.value}`;
     ctx.clearRect(0,0,canvas.width,canvas.height);
-    const parallax = [-mod(-camera.x/2.75-canvas.width/2,size*4),-mod(-camera.y,size*3)];
-    for (let y = parallax[1]; y <= canvas.height; y += size*3) drawTiled(ctx,parallaxCanvas,parallax[0],y,canvas.width,scale);
+    const [skyX,skyY] = skyOrigin(scale);
+    for (let y = -mod(-camera.y-skyY*scale,size*3); y <= canvas.height; y += size*3) {
+        drawTiled(ctx,parallaxCanvas,-mod(-camera.x-skyX*scale,size*4),y,canvas.width,scale);
+    };
     if (gmd) {
         let scaledZoom = camera.z*cellSize/30;
         gmdRenderer.camera.x = (-camera.x+canvas.width/2)/scaledZoom-parseFloat(gid('gmdOffsetX').value)*30;
@@ -690,7 +700,8 @@ function draw() {
         ctx.clip();
         ctx.fillStyle = '#000';
         ctx.fillRect(left,floor,right-left,canvas.height-floor);
-        const x0 = camera.x+Math.floor((left-camera.x)/(size*4))*size*4;
+        const start = playtesting?gameBoy.column%4*size:0; // (the game's ground starts where the playtest does)
+        const x0 = camera.x+start+Math.floor((left-camera.x-start)/(size*4))*size*4;
         for (let x = x0; x < right; x += size*4) { // its last line goes on down
             ctx.drawImage(groundCanvas,0,15,64,1,x,floor+size-1,size*4,canvas.height-floor);
         };
@@ -777,7 +788,7 @@ function exportImage() {
     imageCtx.imageSmoothingEnabled = false;
     for (let x = 0; x < level.w*16; x += 16) { // each column in its own colours
         setColor(colourAt(colours.sky,x),colourAt(colours.ground,x));
-        for (let y = floor%48-48; y < floor; y += 48) imageCtx.drawImage(parallaxCanvas,x%64,0,16,48,x,y,16,48);
+        for (let y = mod(floor-32,48)-48; y < floor; y += 48) imageCtx.drawImage(parallaxCanvas,x%64,0,16,48,x,y,16,48);
         imageCtx.drawImage(groundCanvas,x%64,15,16,1,x,floor,16,50);
         imageCtx.drawImage(groundCanvas,x%64,0,16,16,x,floor,16,16);
     };
@@ -1326,7 +1337,7 @@ async function startPlaytest() {
     selection = selectedArea = false;
     const column = startPos, rom = await buildRom(column);
     if (!rom || playtesting) return;
-    try {gameBoy = new GameBoy(await GameBoy.module(),rom,gameCtx,audioCtx,playColour)} catch (e) {problem(e.message); return};
+    try {gameBoy = new GameBoy(await GameBoy.module(),rom,gameCtx,audioCtx,playColour,[game.symbols.setting_music_fix,game.symbols.fur_zalt])} catch (e) {problem(e.message); return};
     gameBoy.column = column;
     hasPlayed = playtesting = true;
     wasInLevel = false; attempt = -1; pathline = []; playtestScroll = [0,0]; owedFrames = lastTime = 0; emulationSpeed = 1;
@@ -1371,9 +1382,12 @@ function followGame() { // where the game is, from its memory; false once it lef
     const moved = progress!=playtestState.progress, now = gameBoy.read16(at.attempt_count);
     if (state==PLAY_LEVEL && (now!=attempt || progress<(playtestState.progress||0))) {pathline = []; attempt = now; songFrames = parseInt(gid('songOffset').value)||0};
     wasInLevel = true;
+    // The picture is a frame older than cam_px and cam_py: the scroll registers have what it shows
+    const signed = v => (v<<24)>>24, scx = gameBoy.read(0xFF43), left = Math.max(0,progress-32), mirrored = gameBoy.read(player+10);
     playtestState = {
-        progress, x: Math.max(0,progress-32)+gameBoy.column*16, y: camY-above, playerX: x+gameBoy.column*16
+        progress, x: left+(mirrored?0:signed(scx-left))+gameBoy.column*16, y: camY+signed(gameBoy.read(0xFF42)-camY)-above, playerX: x+gameBoy.column*16
     };
+    if (playColour) playtestState.sky = scx-gameBoy.read(at.bg_gdma_shown);
     if (moved && !dead && state==PLAY_LEVEL) pathline.push([playtestState.playerX+8,y-above+8]);
     if (levelSong.src) { // your own song instead of the game's
         gameBoy.muted = true;
@@ -1415,9 +1429,14 @@ let startPosImg, colorsImg;
         return context.getImageData(0,0,img.width,img.height);
     };
     sheetPixels = pixels(sheet);
-    const shades = img=>({width: img.width, height: img.height, shades: Array.from({length: img.width*img.height},(_,i)=>Math.round(pixels.last[i*4]/85))});
-    pixels.last = pixels(sky).data; const skyPattern = shades(sky);
-    pixels.last = pixels(ground).data; patterns = {sky: skyPattern, ground: shades(ground)};
+    const shades = (img,right,down)=>{ // starting there in the picture, as the game's do
+        const {data,width,height} = pixels(img);
+        return {width, height, shades: Array.from({length: width*height},(_,i)=>{
+            const x = (i+right)%width, y = (Math.floor(i/width)+down)%height;
+            return Math.round(data[(y*width+x)*4]/85);
+        })};
+    };
+    patterns = {sky: shades(sky,4,36), ground: shades(ground,30,0)};
     attemptCtx.drawImage(attemptImg,0,0);
     const letters = attemptCtx.getImageData(0,0,119,8); // (its blue is where the sky shows)
     for (let i = 0; i < letters.data.length; i += 4) if (letters.data[i+2]-letters.data[i]>50) letters.data[i+3] = 0;

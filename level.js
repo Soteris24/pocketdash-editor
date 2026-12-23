@@ -8,7 +8,7 @@ const ROWS_BELOW = 3; // rows of the map below the floor
 const BG_TRIGGER = SPRITE_FIRST+256, GROUND_TRIGGER = SPRITE_FIRST+257, OUTLINE_TRIGGER = SPRITE_FIRST+258;
 const MIRROR_PORTALS = [SPRITE_FIRST+121, SPRITE_FIRST+126];
 const FADES = {'0.3 s': .3, 'instant': 0, '0.5 s': .5, '1 s': 1, '2 s': 2, '4 s': 4, '10 s': 10};
-const PX_PER_SECOND = 166; // the player's speed
+const PX_PER_FRAME = 714/256, PX_PER_SECOND = 166; // the player's speed (src/gameplay.c SCROLL_SPEED_FP)
 const DEFAULT_COLOUR = '#155fd9';
 
 const PROPERTY_KINDS = {

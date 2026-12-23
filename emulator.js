@@ -13,11 +13,13 @@ class GameBoy {
         });
         return GameBoy.loading;
     };
-    constructor(m, rom, context, audio, colour=true) {
+    // musicFix: the addresses of the game's MUSIC FIX setting and of what it changes
+    constructor(m, rom, context, audio, colour=true, musicFix=null) {
         this.m = m; this.context = context; this.audio = audio; this.muted = false; this.soundAt = 0;
         this.rom = m._malloc(rom.length);
         const memory = new Uint8Array(m.HEAP8.buffer, this.rom, rom.length);
         memory.set(rom);
+        if (musicFix) this.forceMusicFix(memory, ...musicFix);
         if (!colour) {
             memory[0x143] = memory[0x146] = 0; // no Color, no Super Game Boy (binjgb would be one)
             let sum = 0;
@@ -30,12 +32,24 @@ class GameBoy {
         m._emulator_set_default_joypad_callback(this.e, this.joypad);
         this.image = context.createImageData(160, 144);
     };
+    // binjgb counts the music's volume steps the wrong way: notes got louder instead of fading. The game's
+    // MUSIC FIX is made for that, so it is always on here: sound_init's test of the setting is taken out,
+    // ld a,(setting) / or a / jr z,+5 / ld hl,zalt / ld (hl),9
+    forceMusicFix(memory, setting, zalt) {
+        const code = [0xFA, setting & 255, setting >> 8, 0xB7, 0x28, 0x05, 0x21, zalt & 255, zalt >> 8, 0x36, 0x09];
+        for (let at = memory.indexOf(0xFA); at >= 0; at = memory.indexOf(0xFA, at+1)) {
+            if (!code.every((byte, i) => memory[at+i] == byte)) continue;
+            memory[at+4] = memory[at+5] = 0; // nop
+            return;
+        };
+        console.warn('MUSIC FIX not found in the ROM');
+    };
     press(button, down) {this.m[`_set_joyp_${button}`](this.e, down)};
     read(address) {return this.m._emulator_read_mem(this.e, address)};
     read16(address) {return this.read(address) + this.read(address+1)*256};
     frame() {
         const until = this.m._emulator_get_ticks_f64(this.e)+TICKS_PER_FRAME;
-        for (let event = 0; !(event & 4);) {
+        for (let event = 0; !(event & 5);) { // to the end of the picture (or a frame's time: the screen is off)
             event = this.m._emulator_run_until_f64(this.e, until);
             if (event & 2) this.sound();
         };
@@ -60,9 +74,8 @@ class GameBoy {
         this.soundAt += AUDIO_FRAMES/this.audio.sampleRate;
     };
     stop() {
-        this.m._emulator_delete(this.e);
+        this.m._emulator_delete(this.e); // (frees the ROM too)
         this.m._joypad_delete(this.joypad);
-        this.m._free(this.rom);
         this.e = 0;
     };
 };
