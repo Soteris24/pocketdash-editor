@@ -22,6 +22,7 @@ class GameBoy {
         memory.set(rom);
         if (musicFix) this.forceMusicFix(memory, ...musicFix);
         if (start) memory.set(start[1], start[0]);
+        this.loading = !!(start && (start[1][1] || start[1][2])); // until the level runs: the song's beginning isn't to be heard
         if (!colour) {
             memory[0x143] = memory[0x146] = 0; // no Color, no Super Game Boy (binjgb would be one)
             let sum = 0;
@@ -75,7 +76,9 @@ class GameBoy {
     };
     sound() {
         const now = this.audio.currentTime;
-        if (this.muted || this.audio.state != 'running') {this.soundAt = 0; return};
+        const wound = this.wound;
+        this.wound = this.loading || this.winding; // (the piece after it still has the end of it)
+        if (this.muted || this.wound || wound || this.audio.state != 'running') {this.soundAt = 0; return};
         if (this.soundAt > now+.3) return; // (running fast: what doesn't fit is left out)
         if (this.soundAt < now) this.soundAt = now+.08;
         const from = new Uint8Array(this.m.HEAP8.buffer, this.m._get_audio_buffer_ptr(this.e), AUDIO_FRAMES*2);

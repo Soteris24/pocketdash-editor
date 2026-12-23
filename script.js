@@ -1512,6 +1512,7 @@ function followGame() { // where the game is, from its memory; false once it lef
     const moved = progress!=playtestState.progress, now = gameBoy.read16(at.attempt_count);
     if (state==PLAY_LEVEL && (now!=attempt || progress<(playtestState.progress||0))) {pathline = []; attempt = now; songFrames = gameBoy.startFrames};
     wasInLevel = true;
+    if (progress) gameBoy.loading = false;
     // The picture is a frame older than cam_px and cam_py: the scroll registers have what it shows
     const signed = v => (v<<24)>>24, scx = gameBoy.read(0xFF43), left = Math.max(0,progress-32), mirrored = !!gameBoy.read(at.view_rev), start = mirrored?progress-32:left;
     playtestState = {
