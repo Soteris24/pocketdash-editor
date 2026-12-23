@@ -13,6 +13,7 @@ This is a fork of **[FamiTile](https://github.com/nerdboy628/famidash-editor)** 
  - The objects are organized into tabs. Click the blue arrows to scroll through more objects if they don't all fit on the screen at once. Hover over an object (or tap it) to see its name: some look the same but work differently.
  - ↻ and ↺ (or E and Q) rotate and ↔︎ and ↕︎ flip: the selection if there is one, otherwise the object you're about to place.
  - ½→ and ½↓ place objects half a block to the right or down.
+ - You can place objects up to 3 blocks below the floor, for example a saw that sticks out of it. The game only shows the part above the floor, except for orbs, portals and other sprites: those are in front of the ground.
  - The list next to them is the layer you build on. Each layer has one object per spot, and later layers are in front of earlier ones.
  - The Tools button shows the pen, line, rectangle, fill, move and structure tools, and the level's size. Structure turns connected blocks into one shape with the right edges. Hold shift while moving a sprite to move it with pixel precision.
  - Start Pos: a block you can put anywhere, also in the air. Playtests start there, with the gamemode, gravity, size and colors the player would have, and with the song at that point. Click the block again to take it away. It is saved with the level but isn't in an exported ROM.

@@ -706,9 +706,9 @@ function drawLevel(context, cam, w, h, c0=0, c1=level.w-1) {
                 };
             };
         };
-        const aboveFloor = ()=>{context.beginPath(); context.rect(0,0,w,cam.y+floorRow()*size); context.clip()}; // (the game shows nothing of an object below it)
+        const clipFloor = ()=>{context.beginPath(); context.rect(0,0,w,cam.y+floorRow()*size); context.clip()}; // (the game shows nothing of an object below it)
         context.save();
-        aboveFloor();
+        clipFloor();
         if (!gmd) for (let [gid,x,y] of seen) if (!GROUND_PIECES[gid & ID_MASK]) drawObject(gid,x,y,scale,context,behind);
         if (!playtesting) context.restore();
         for (let [gid,x,y,column] of seen) {
@@ -937,7 +937,8 @@ function brushSpot(pos=mousepos) { // the cell under the mouse, half a block off
     const [px,py] = dispToPx(...pos), [ox,oy] = brushHalf;
     return {x: Math.floor((px-ox)/16), y: Math.floor((py-oy)/16), ox, oy};
 };
-function onMap(x,y) {return x>=0 && y>=0 && x<level.w && y<floorRow()};
+function onMap(x,y) {return x>=0 && y>=0 && x<level.w && y<level.h}; // (with the rows below the floor, for what sticks out of it)
+function aboveFloor(x,y) {return onMap(x,y) && y<floorRow()};
 function put(gid,x,y,ox=brushHalf[0],oy=brushHalf[1],base=brushLayer,props=brushProps()) {
     if (!onMap(x,y)) return;
     if (isSprite(gid)) {putSprite(gid,x*16+ox,(y+1)*16+oy,props); return};
@@ -1136,7 +1137,7 @@ function drawShape(preview=false) {
         const todo = [[x0,y0]], seen = new Set();
         while (todo.length) {
             const [x,y] = todo.pop(), key = y*level.w+x;
-            if (!onMap(x,y) || seen.has(key) || contentAt(x,y)!=target) continue;
+            if (!onMap(x,y) || aboveFloor(x,y)!=aboveFloor(x0,y0) || seen.has(key) || contentAt(x,y)!=target) continue;
             seen.add(key);
             todo.push([x+1,y],[x,y+1],[x-1,y],[x,y-1]);
         };
@@ -1155,13 +1156,13 @@ const structures = {
 };
 function structure() {
     const {x: startX, y: startY} = brushSpot(), layer = findLayer(brushLayer,...brushHalf), parts = structures[gid('structureType').value];
-    const target = onMap(startX,startY) && layer?.cells[startY*level.w+startX];
+    const target = aboveFloor(startX,startY) && layer?.cells[startY*level.w+startX];
     if (!target) return;
     const family = new Set(parts.map(id=>id+1)), same = v=>family.has(target & ID_MASK)?family.has(v & ID_MASK):v==target;
     const inside = new Set(), todo = [[startX,startY]];
     while (todo.length) {
         const [x,y] = todo.pop(), key = y*level.w+x;
-        if (!onMap(x,y) || inside.has(key) || !same(layer.cells[key])) continue;
+        if (!aboveFloor(x,y) || inside.has(key) || !same(layer.cells[key])) continue;
         inside.add(key);
         todo.push([x+1,y],[x,y+1],[x-1,y],[x,y-1]);
     };
@@ -1236,7 +1237,7 @@ function flip(dir) {
 function insert() {
     const type = parseInt(gid('insertType').value), adding = type<2, half = camera.z*cellSize*.5*adding;
     const [x,y] = dispToGrid(mousepos[0]+half,mousepos[1]+half);
-    if (!onMap(...dispToGrid(...mousepos))) return;
+    if (!aboveFloor(...dispToGrid(...mousepos))) return;
     if (type==0 && floorRow()<57) regrid(level.w,level.h+1,(cx,cy)=>[cx,cy<y?cy:cy==y?-1:cy-1],(ox,oy)=>[0,oy>=y?1:0]);
     if (type==1 && level.w<2048) regrid(level.w+1,level.h,(cx,cy)=>[cx<x?cx:cx==x?-1:cx-1,cy],(ox)=>[ox>=x?1:0,0]);
     if (type==2 && floorRow()>16) regrid(level.w,level.h-1,(cx,cy)=>[cx,cy<y?cy:cy+1],(ox,oy)=>oy!=y&&[0,oy>y?-1:0]);
